@@ -55,7 +55,7 @@ export function createRetroComputerScreen() {
   if (!context) throw new Error('Canvas 2D context is unavailable');
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   // white phosphor on black glass: no neon colors anywhere.
   const WHITE = '#ffffff';
   const BLACK = '#000000';

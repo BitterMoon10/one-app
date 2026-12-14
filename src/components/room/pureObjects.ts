@@ -608,6 +608,6 @@ export function createBookSpineTexture(title: string, coverColor = 0xe8dfca) {
   context.fillText(title, 256, 48, 480);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   return texture;
 }

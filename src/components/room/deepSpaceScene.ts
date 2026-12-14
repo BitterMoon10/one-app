@@ -274,7 +274,7 @@ export function createSpaceEnvironment(mobile: boolean, pixelRatio = 1, renderer
   if (renderer) {
     const bakeScene = new THREE.Scene();
     bakeScene.add(sky);
-    bakedSky = new THREE.WebGLCubeRenderTarget(mobile ? 512 : 1024, {
+    bakedSky = new THREE.WebGLCubeRenderTarget(1024, {
       generateMipmaps: true,
       minFilter: THREE.LinearMipmapLinearFilter,
     });
@@ -413,7 +413,7 @@ export function createDeepSpaceScene(host: HTMLElement, options: DeepSpaceOption
 
   const reducedMotion = options.reducedMotion ?? false;
   const mobile = window.matchMedia('(max-width: 768px)').matches;
-  const pixelRatio = Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.5);
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
   renderer.setPixelRatio(pixelRatio);
   renderer.setClearColor(0x010206, 1);
   renderer.domElement.style.width = '100%';

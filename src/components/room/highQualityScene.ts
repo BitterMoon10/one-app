@@ -562,7 +562,7 @@ function createNotebook() {
 
 function createPhotoFrame(texture: THREE.Texture, action: 'personalPhoto' | 'catPhoto') {
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   const root = new THREE.Group();
   root.name = action === 'personalPhoto' ? 'Personal portrait frame' : 'American shorthair portrait frame';
   const frame = architecturalMesh(

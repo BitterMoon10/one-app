@@ -6,7 +6,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { loadHighQualityScene } from './highQualityScene';
 import type { HighQualityScene } from './highQualityScene';
-import { getHomeComposition, HOME_OFFSET } from './roomCamera';
+import { getHomeComposition, getHomeFov, HOME_OFFSET } from './roomCamera';
 import { CHAIR_GROUND_PLANE } from './chairDrag';
 import { createChairMotion } from './chairMotion';
 import type { RoomAction, RoomActionOrigin, RoomChannel, RoomFocusTarget, RoomQuote, RoomChairPosition } from './types';
@@ -110,6 +110,22 @@ export default function RoomCanvas({
     let lastHoverAt = 0;
     const lastHoverPoint = { x: -100, y: -100 };
     const interactiveSet = new Set<THREE.Object3D>();
+    const activePointers = new Map<number, { x: number; y: number }>();
+    let pinch: { startDist: number; startZoom: number; startMidX: number; startMidY: number; startPan: THREE.Vector3 } | null = null;
+    let multiTouchGesture = false;
+    let panBoundsX = 1.8;
+    let panBoundsZ = 1.4;
+    let baseFov = 38;
+
+    const getZoomLimits = () => (baseFov > 40 ? { min: -0.58, max: 0.75 } : { min: -0.16, max: 0.3 });
+
+    const getWorldPerPixel = () => {
+      const distance = camera ? Math.max(2, camera.position.distanceTo(lookTarget)) : 9;
+      const height = renderer?.domElement.clientHeight || window.innerHeight || 800;
+      const fov = camera?.fov ?? baseFov;
+      return (2 * distance * Math.tan(THREE.MathUtils.degToRad(fov * 0.5)) / height) * 0.85;
+    };
+
     const zoomTarget = new THREE.Vector3(-0.45, 2.57, -0.41);
     const cassetteTarget = new THREE.Vector3(-5.8, 2.25, 1);
     const lookTarget = homeTarget.clone();
@@ -234,10 +250,10 @@ export default function RoomCanvas({
         zoomCurrent = zoomGoal;
         panVelocity.set(0, 0, 0);
       } else {
-        if (!drag && panVelocity.lengthSq() > 1e-7) {
+        if (!drag && !pinch && panVelocity.lengthSq() > 1e-7) {
           panGoal.addScaledVector(panVelocity, frameDelta);
-          panGoal.x = THREE.MathUtils.clamp(panGoal.x, -1.8, 1.8);
-          panGoal.z = THREE.MathUtils.clamp(panGoal.z, -1.4, 1.4);
+          panGoal.x = THREE.MathUtils.clamp(panGoal.x, -panBoundsX, panBoundsX);
+          panGoal.z = THREE.MathUtils.clamp(panGoal.z, -panBoundsZ, panBoundsZ);
           panVelocity.multiplyScalar(Math.exp(-7.5 * frameDelta));
           if (panVelocity.lengthSq() < 1e-6) panVelocity.set(0, 0, 0);
         }
@@ -247,8 +263,13 @@ export default function RoomCanvas({
         orbit.pitch += (orbitGoal.pitch - orbit.pitch) * panEase;
         zoomCurrent += (zoomGoal - zoomCurrent) * (1 - Math.exp(-9 * frameDelta));
       }
-      homeTarget.x = THREE.MathUtils.clamp(homeBaseTarget.x + homePan.x, homeBaseTarget.x - 1.8, homeBaseTarget.x + 1.8);
-      homeTarget.z = THREE.MathUtils.clamp(homeBaseTarget.z + homePan.z, homeBaseTarget.z - 1.4, homeBaseTarget.z + 1.4);
+      homeTarget.x = THREE.MathUtils.clamp(homeBaseTarget.x + homePan.x, homeBaseTarget.x - panBoundsX, homeBaseTarget.x + panBoundsX);
+      homeTarget.z = THREE.MathUtils.clamp(homeBaseTarget.z + homePan.z, homeBaseTarget.z - panBoundsZ, homeBaseTarget.z + panBoundsZ);
+      if (renderer) {
+        renderer.domElement.dataset.panX = homePan.x.toFixed(3);
+        renderer.domElement.dataset.panZ = homePan.z.toFixed(3);
+        renderer.domElement.dataset.zoom = zoomCurrent.toFixed(3);
+      }
 
       workingSpherical.set(
         baseSpherical.radius * fitScale * (1 + zoomCurrent),
@@ -284,7 +305,7 @@ export default function RoomCanvas({
         if (renderer) renderer.domElement.dataset.windowOpen = windowProgress.toFixed(3);
         windowFlightCurve.getPoint(THREE.MathUtils.clamp(windowProgress, 0, 1), camera.position);
         lookTarget.lerpVectors(windowHomeLook, windowThroughLook, THREE.MathUtils.smoothstep(windowProgress, 0, 1));
-        const nextFov = THREE.MathUtils.lerp(38, 46, THREE.MathUtils.smoothstep(windowProgress, 0.35, 1));
+        const nextFov = THREE.MathUtils.lerp(baseFov, 46, THREE.MathUtils.smoothstep(windowProgress, 0.35, 1));
         if (Math.abs(camera.fov - nextFov) > 0.01) {
           camera.fov = nextFov;
           camera.updateProjectionMatrix();
@@ -296,10 +317,10 @@ export default function RoomCanvas({
       if (renderer && renderer.domElement.dataset.windowOpen && renderer.domElement.dataset.windowOpen !== '0.000') {
         study?.setWindowOpen(0);
         renderer.domElement.dataset.windowOpen = '0.000';
-        camera.fov = state.focusTarget ? 35 : 38;
+        camera.fov = state.focusTarget ? baseFov - 3 : baseFov;
         camera.updateProjectionMatrix();
       } else if (!state.loFi) {
-        const focusFov = state.focusTarget ? 35 : 38;
+        const focusFov = state.focusTarget ? baseFov - 3 : baseFov;
         if (Math.abs(camera.fov - focusFov) > 0.02) {
           camera.fov += (focusFov - camera.fov) * (1 - Math.exp(-6 * frameDelta));
           camera.updateProjectionMatrix();
@@ -561,10 +582,30 @@ export default function RoomCanvas({
     };
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (!event.isPrimary || event.button !== 0 || !renderer || !study || state.spaceActive || windowProgress > 0.01) return;
+      if ((event.pointerType === 'mouse' && event.button !== 0) || !renderer || !study || state.spaceActive || windowProgress > 0.01) return;
+      activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       panVelocity.set(0, 0, 0);
       lastDragAt = performance.now();
-      if (!updateRayFromEvent(event)) return;
+
+      if (activePointers.size >= 2) {
+        const [p1, p2] = [...activePointers.values()];
+        pinch = {
+          startDist: Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y)),
+          startZoom: zoomGoal,
+          startMidX: (p1.x + p2.x) / 2,
+          startMidY: (p1.y + p2.y) / 2,
+          startPan: panGoal.clone(),
+        };
+        multiTouchGesture = true;
+        drag = null;
+        chairDrag = null;
+        renderer.domElement.setPointerCapture(event.pointerId);
+        return;
+      }
+
+      multiTouchGesture = false;
+      pinch = null;
+      if (!event.isPrimary || !updateRayFromEvent(event)) return;
       const chairHit = raycaster.intersectObject(study.chair, true)[0];
       if (chairHit) {
         const groundPoint = raycaster.ray.intersectPlane(CHAIR_GROUND_PLANE, new THREE.Vector3());
@@ -599,6 +640,30 @@ export default function RoomCanvas({
     };
 
     const handlePointerMove = (event: PointerEvent) => {
+      if (activePointers.has(event.pointerId)) {
+        activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      }
+
+      if (pinch && activePointers.size >= 2) {
+        const [p1, p2] = [...activePointers.values()];
+        const dist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+        const midX = (p1.x + p2.x) / 2;
+        const midY = (p1.y + p2.y) / 2;
+        const limits = getZoomLimits();
+        zoomGoal = THREE.MathUtils.clamp(pinch.startZoom - (dist / pinch.startDist - 1) * 1.15, limits.min, limits.max);
+        const wpp = getWorldPerPixel();
+        const dx = midX - pinch.startMidX;
+        const dy = midY - pinch.startMidY;
+        const yaw = baseTheta + orbit.yaw;
+        panGoal.x = THREE.MathUtils.clamp(pinch.startPan.x - dx * wpp * Math.cos(yaw) - dy * wpp * Math.sin(yaw), -panBoundsX, panBoundsX);
+        panGoal.z = THREE.MathUtils.clamp(pinch.startPan.z + dx * wpp * Math.sin(yaw) - dy * wpp * Math.cos(yaw), -panBoundsZ, panBoundsZ);
+        if (state.loFi) {
+          zoomCurrent = zoomGoal;
+          requestRender();
+        }
+        return;
+      }
+
       if (chairDrag) {
         if (chairDrag.pointerId !== event.pointerId || !study) return;
         if (!updateRayFromEvent(event)) return;
@@ -621,17 +686,32 @@ export default function RoomCanvas({
       const now = performance.now();
       const dt = Math.max(0.008, (now - lastDragAt) / 1000);
       lastDragAt = now;
-      orbitGoal.yaw = THREE.MathUtils.clamp(drag.yaw - deltaX * 0.0018, -0.22, 0.22);
+      orbitGoal.yaw = THREE.MathUtils.clamp(drag.yaw + deltaX * 0.0014, -0.22, 0.22);
       orbitGoal.pitch = THREE.MathUtils.clamp(drag.pitch + deltaY * 0.0014, -0.1, 0.1);
-      const nextX = THREE.MathUtils.clamp(drag.startHome.x - homeBaseTarget.x + deltaX * 0.006, -1.8, 1.8);
-      const nextZ = THREE.MathUtils.clamp(drag.startHome.z - homeBaseTarget.z + deltaY * 0.006, -1.4, 1.4);
+      const wpp = getWorldPerPixel();
+      const gx = -deltaX * wpp;
+      const gz = -deltaY * wpp;
+      const yaw = baseTheta + orbit.yaw;
+      const startPanX = drag.startHome.x - homeBaseTarget.x;
+      const startPanZ = drag.startHome.z - homeBaseTarget.z;
+      const nextX = THREE.MathUtils.clamp(startPanX + gx * Math.cos(yaw) + gz * Math.sin(yaw), -panBoundsX, panBoundsX);
+      const nextZ = THREE.MathUtils.clamp(startPanZ - gx * Math.sin(yaw) + gz * Math.cos(yaw), -panBoundsZ, panBoundsZ);
       panVelocity.set(((nextX - panGoal.x) / dt) * 0.32, 0, ((nextZ - panGoal.z) / dt) * 0.32);
-      panVelocity.clampLength(0, 3);
+      panVelocity.clampLength(0, 4);
       panGoal.set(nextX, 0, nextZ);
       if (state.loFi) requestRender();
     };
 
     const handlePointerUp = (event: PointerEvent) => {
+      activePointers.delete(event.pointerId);
+      if (pinch) {
+        if (activePointers.size < 2) pinch = null;
+        if (activePointers.size === 0) multiTouchGesture = false;
+        if (renderer?.domElement.hasPointerCapture(event.pointerId)) {
+          renderer.domElement.releasePointerCapture(event.pointerId);
+        }
+        return;
+      }
       if (chairDrag) {
         if (chairDrag.pointerId !== event.pointerId) return;
         chairDrag = null;
@@ -646,29 +726,26 @@ export default function RoomCanvas({
         drag.maxDisplacement,
         Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY)
       );
+      const wasMultiTouch = multiTouchGesture;
       drag = null;
+      if (activePointers.size === 0) multiTouchGesture = false;
       if (performance.now() - lastDragAt > 90) panVelocity.set(0, 0, 0);
       if (renderer) renderer.domElement.style.cursor = 'grab';
       if (renderer?.domElement.hasPointerCapture(event.pointerId)) {
         renderer.domElement.releasePointerCapture(event.pointerId);
       }
-      if (maxDisplacement < 6) {
+      if (!wasMultiTouch && maxDisplacement < 7) {
         panVelocity.set(0, 0, 0);
         pickAction(event);
       }
     };
 
     const handlePointerCancel = (event: PointerEvent) => {
-      if (chairDrag) {
-        if (chairDrag.pointerId !== event.pointerId) return;
-        chairDrag = null;
-        if (renderer?.domElement.hasPointerCapture(event.pointerId)) {
-          renderer.domElement.releasePointerCapture(event.pointerId);
-        }
-        return;
-      }
-      if (!drag || drag.pointerId !== event.pointerId) return;
-      drag = null;
+      activePointers.delete(event.pointerId);
+      if (activePointers.size < 2) pinch = null;
+      if (activePointers.size === 0) multiTouchGesture = false;
+      if (chairDrag && chairDrag.pointerId === event.pointerId) chairDrag = null;
+      if (drag && drag.pointerId === event.pointerId) drag = null;
       panVelocity.set(0, 0, 0);
       if (renderer) renderer.domElement.style.cursor = 'grab';
       if (renderer?.domElement.hasPointerCapture(event.pointerId)) {
@@ -682,7 +759,8 @@ export default function RoomCanvas({
 
     const handleWheel = (event: WheelEvent) => {
       if (state.spaceActive || windowProgress > 0.01) return;
-      zoomGoal = THREE.MathUtils.clamp(zoomGoal + event.deltaY * 0.00045, -0.16, 0.3);
+      const limits = getZoomLimits();
+      zoomGoal = THREE.MathUtils.clamp(zoomGoal + event.deltaY * 0.00045, limits.min, limits.max);
       if (state.loFi) {
         zoomCurrent = zoomGoal;
         requestRender();
@@ -700,6 +778,9 @@ export default function RoomCanvas({
       renderer.setSize(width, height, false);
       composer?.setSize(width, height);
       camera.aspect = width / height;
+      baseFov = getHomeFov(camera.aspect);
+      panBoundsX = baseFov > 40 ? 3.8 : 1.8;
+      panBoundsZ = baseFov > 40 ? 2.2 : 1.4;
       const composition = getHomeComposition(camera.aspect);
       homeBaseTarget.x = composition.targetX;
       homeBaseTarget.y = composition.targetY;
@@ -707,13 +788,14 @@ export default function RoomCanvas({
       homeTarget.y = homeBaseTarget.y;
       homeTarget.z = homeBaseTarget.z + homePan.z;
       fitScale = composition.fitScale;
+      if (!state.spaceActive && windowProgress < 0.01) camera.fov = baseFov;
       camera.updateProjectionMatrix();
       requestRender();
     };
 
     try {
       const mobile = window.matchMedia('(max-width: 768px), (pointer: coarse)').matches;
-      renderer = new THREE.WebGLRenderer({ antialias: !mobile, powerPreference: 'high-performance' });
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
       const canvas = renderer.domElement;
       canvas.setAttribute('data-room-scene', 'true');
       canvas.setAttribute('aria-hidden', 'true');
@@ -723,7 +805,7 @@ export default function RoomCanvas({
       canvas.style.height = '100%';
       canvas.style.touchAction = 'none';
       canvas.style.cursor = 'grab';
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.5));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.12;
