@@ -2,11 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ACTIVE_NAV, NAV_ITEMS, SITE } from './data';
 import HeaderStars from './HeaderStars';
+import ThemeSwitcher from '../theme/ThemeSwitcher';
 import { bgm } from '../../utils/bgm';
 import { fireworks } from '../../utils/fireworks';
-
-/** 主题持久化 key：'pirate'（默认）或 'cyber'，index.html 里的内联脚本会在首帧前读它 */
-const THEME_KEY = 'zql-theme';
 
 /**
  * 站头：深色站头条（老站特色）+ 星空背景 + 假搜索框 + 登录注册 + 导航 + 黄底红字滚动公告
@@ -14,25 +12,9 @@ const THEME_KEY = 'zql-theme';
  */
 const SiteHeader = ({ active = ACTIVE_NAV }: { active?: string }) => {
   const [toast, setToast] = useState<string | null>(null);
-  /* 首帧主题已由 index.html 内联脚本写到 <html data-theme>，这里直接读它做初始值 */
-  const [theme, setTheme] = useState<'pirate' | 'cyber'>(() =>
-    document.documentElement.dataset.theme === 'cyber' ? 'cyber' : 'pirate'
-  );
   /* BGM 播放状态：与全站共用的 bgm 单例同步（/works 播放器也走它） */
   const [bgmPlaying, setBgmPlaying] = useState(bgm.playing);
   useEffect(() => bgm.subscribe(() => setBgmPlaying(bgm.playing)), []);
-
-  /** 一键换装：切换 <html> 的 data-theme 并持久化 */
-  const toggleTheme = () => {
-    const next = theme === 'cyber' ? 'pirate' : 'cyber';
-    document.documentElement.setAttribute('data-theme', next);
-    try {
-      window.localStorage.setItem(THEME_KEY, next);
-    } catch {
-      /* localStorage 不可用时仅本次会话生效 */
-    }
-    setTheme(next);
-  };
 
   /** 弹一个 2 秒自动消失的小提示 */
   const showToast = (msg: string) => {
@@ -96,15 +78,8 @@ const SiteHeader = ({ active = ACTIVE_NAV }: { active?: string }) => {
               <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" />
             </svg>
           </button>
-          {/* 一键换装：盗版站风 ↔ 赛博朋克风，选择持久化到 localStorage */}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            title="一键换装"
-            className="theme-toggle flex h-9 items-center rounded-sm border border-[#2c3a55] bg-[#0d1117] px-3 text-sm font-bold text-[#ffd75e] hover:border-[#ffd75e]"
-          >
-            一键换装
-          </button>
+          {/* 一键换装：盗版站风 / 赛博朋克风 / 交互书房 */}
+          <ThemeSwitcher />
           <button
             type="button"
             onClick={() => showToast('本站无需注册，直接观看')}
