@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>关于我</title>
     <script>
-      // 主题（pirate/cyber）在首帧前恢复，避免换装后刷新闪白
+      // 主题（pirate/cyber/interactive）在首帧前恢复，避免换装后刷新闪白
       (function() {
         try {
           const theme = window.localStorage.getItem('zql-theme');
           document.documentElement.setAttribute(
             'data-theme',
-            theme === 'cyber' ? 'cyber' : 'pirate'
+            theme === 'cyber' || theme === 'interactive' ? theme : 'pirate'
           );
         } catch (e) {
           /* localStorage 不可用时保持默认 pirate */
@@ -29,8 +29,8 @@
         }
       })();
     </script>
-    <script type="module" crossorigin src="/assets/index-CBK6nTmA.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-DKqsBvWu.css">
+    <script type="module" crossorigin src="/assets/index-BKxLbrVn.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-N6Op2ATr.css">
   </head>
   <body>
     <div id="root"></div>
