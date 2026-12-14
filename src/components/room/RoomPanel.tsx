@@ -1,12 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { ABOUT_ME } from '../pirate/data';
+import { ABOUT_ME } from './roomData';
 import CinematicOverlay from './CinematicOverlay';
 import type { RoomPanelKind } from './types';
 
 type RoomPanelProps = {
   kind: RoomPanelKind | null;
   onClose: () => void;
-  onWatch: () => void;
 };
 
 const PANEL_TITLES: Record<RoomPanelKind, string> = {
@@ -16,7 +15,7 @@ const PANEL_TITLES: Record<RoomPanelKind, string> = {
   thoughts: ABOUT_ME.thoughtsTitle,
 };
 
-const RoomPanel = ({ kind, onClose, onWatch }: RoomPanelProps) => {
+const RoomPanel = ({ kind, onClose }: RoomPanelProps) => {
   const panelRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -105,28 +104,9 @@ const RoomPanel = ({ kind, onClose, onWatch }: RoomPanelProps) => {
               <li className="room-work-card" key={work.title}>
                 <h3 className="room-work-title">{work.title}</h3>
                 <p className="room-work-description">{work.desc}</p>
-                {work.title === '《one day》' ? (
-                  <span
-                    className="room-watch-link"
-                    role="link"
-                    tabIndex={0}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onWatch();
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        onWatch();
-                      }
-                    }}
-                  >
-                    {work.linkText}
-                  </span>
-                ) : (
-                  <span className="room-work-status">筹拍中</span>
-                )}
+                <span className="room-work-status">
+                  {work.title === '《one day》' ? work.linkText : '筹拍中'}
+                </span>
               </li>
             ))}
           </ul>

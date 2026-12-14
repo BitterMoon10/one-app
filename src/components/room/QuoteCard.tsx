@@ -1,4 +1,4 @@
-import { BOOK_LIST, MOVIE_LIST } from '../pirate/data';
+import { BOOK_LIST, MOVIE_LIST } from './roomData';
 import CinematicOverlay from './CinematicOverlay';
 import type { RoomQuote } from './types';
 

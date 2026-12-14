@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { radio } from '../../utils/radio';
-import { getTheme, setTheme } from '../../utils/theme';
 import RoomCanvas from './RoomCanvas';
 import SpacePortal from './SpacePortal';
 import RoomPanel from './RoomPanel';
@@ -54,7 +52,6 @@ const isTypingTarget = (target: EventTarget | null) => {
 };
 
 const InteractiveRoom = () => {
-  const navigate = useNavigate();
   const [ready, setReady] = useState(false);
   const [progress, setProgress] = useState(0);
   const [entryFinished, setEntryFinished] = useState(false);
@@ -239,11 +236,6 @@ const InteractiveRoom = () => {
 
   const entered = ready || sceneFailed;
 
-  const cycleTheme = useCallback(() => {
-    const current = getTheme();
-    setTheme(current === 'pirate' ? 'cyber' : current === 'cyber' ? 'interactive' : 'pirate');
-  }, []);
-
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (!entered) return;
@@ -263,11 +255,6 @@ const InteractiveRoom = () => {
       if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
 
       const key = event.key.toLowerCase();
-      if (key === 't') {
-        event.preventDefault();
-        cycleTheme();
-        return;
-      }
       if (key === 'f') {
         event.preventDefault();
         setLoFi((enabled) => !enabled);
@@ -286,12 +273,7 @@ const InteractiveRoom = () => {
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [activateAction, channel, closePanel, cycleTheme, entered, focusTarget, letterOpen, lyricsOpen, panel, photoViewer, quote, selectChannel, spaceOrigin]);
-
-  const handleWatch = () => {
-    setTheme('pirate');
-    navigate('/works');
-  };
+  }, [activateAction, channel, closePanel, entered, focusTarget, letterOpen, lyricsOpen, panel, photoViewer, quote, selectChannel, spaceOrigin]);
 
   return (
     <main
@@ -343,7 +325,7 @@ const InteractiveRoom = () => {
         <h1 className="room-brand">.- ...</h1>
       </header>
 
-      <RoomPanel kind={panel} onClose={closePanel} onWatch={handleWatch} />
+      <RoomPanel kind={panel} onClose={closePanel} />
       {quote && <QuoteCard quote={quote} onClose={closeQuote} />}
       {lyricsOpen && <LyricsBook onClose={closeLyrics} />}
       <PhotoLightbox photo={photoViewer} onClose={closePhoto} />
@@ -373,7 +355,7 @@ const InteractiveRoom = () => {
       )}
 
       <p className="room-keyboard-hint">
-        1–6 频道 · C 电脑 · M 唱片机 · N 歌词本 · Z 聚焦 · L 台灯 · T 主题 · F 流畅 · Esc 返回
+        1–6 频道 · C 电脑 · M 唱片机 · N 歌词本 · Z 聚焦 · L 台灯 · F 流畅 · Esc 返回
       </p>
 
       {!entryFinished && (
